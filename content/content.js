@@ -1,326 +1,611 @@
-// 新架构的内容脚本
-// 使用统一的配置和组件系统
+// Content Script for AI Prompt Distributor
+// 内容脚本：在AI平台页面运行，负责填充输入框和UI交互
 
-// 临时的平台检测函数（在模块加载前使用）
-function detectPlatformByUrl(url) {
-  const platforms = {
-    chatgpt: {
-      id: 'chatgpt',
-      name: 'ChatGPT',
-      urls: ['https://chat.openai.com', 'https://chatgpt.com'],
-      color: '#10a37f',
-      icon: '<path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"]'
-      }
-    },
-    claude: {
-      id: 'claude',
-      name: 'Claude',
-      urls: ['https://claude.ai'],
-      color: '#cc785c',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"]'
-      }
-    },
-    kimi: {
-      id: 'kimi',
-      name: 'Kimi',
-      urls: ['https://kimi.moonshot.cn', 'https://www.kimi.com'],
-      color: '#6366f1',
-      icon: '<circle cx="12" cy="12" r="10"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    deepseek: {
-      id: 'deepseek',
-      name: 'DeepSeek',
-      urls: ['https://chat.deepseek.com'],
-      color: '#1976d2',
-      icon: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    tongyi: {
-      id: 'tongyi',
-      name: '通义千问',
-      urls: ['https://tongyi.aliyun.com', 'https://www.tongyi.com'],
-      color: '#ff6a00',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    baidu: {
-      id: 'baidu',
-      name: '文心一言',
-      urls: ['https://yiyan.baidu.com'],
-      color: '#3385ff',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    bing: {
-      id: 'bing',
-      name: 'Bing Chat',
-      urls: ['https://www.bing.com/chat', 'https://copilot.microsoft.com'],
-      color: '#0078d4',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    bard: {
-      id: 'bard',
-      name: 'Bard',
-      urls: ['https://bard.google.com', 'https://gemini.google.com'],
-      color: '#4285f4',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    chatglm: {
-      id: 'chatglm',
-      name: 'ChatGLM',
-      urls: ['https://chatglm.cn'],
-      color: '#00d4aa',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    doubao: {
-      id: 'doubao',
-      name: '豆包',
-      urls: ['https://www.doubao.com'],
-      color: '#ff4757',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    metaso: {
-      id: 'metaso',
-      name: '秘塔AI',
-      urls: ['https://metaso.cn'],
-      color: '#7c3aed',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    },
-    yuanbao: {
-      id: 'yuanbao',
-      name: '元宝',
-      urls: ['https://yuanbao.tencent.com'],
-      color: '#00c896',
-      icon: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
-      selectors: {
-        input: 'div[contenteditable="true"], textarea'
-      }
-    }
-  };
+let currentPlatform = null;
+let platformAdapter = null;
+let isInitialized = false;
+let uiManager = null;
+let promptTemplates = [];
+let shortcutSettings = {};
+let customRules = [];
+let autoShowUI = true;
 
-  for (const [platformId, platform] of Object.entries(platforms)) {
-    if (platform.urls.some(platformUrl => url.includes(platformUrl.replace('https://', '')))) {
-      return platform;
+// 平台配置
+const PLATFORM_CONFIGS = {
+  chatgpt: {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    selectors: {
+      input: 'textarea[data-id="root"], textarea.ChatPrompt_textarea__K8YXz, #prompt-textarea, textarea[placeholder*="Send a message"], textarea[placeholder*="发送消息"], form textarea, div[role="textbox"], div[contenteditable="true"]',
+      submit: 'button[data-testid="send-button"], button[aria-label="Send message"], button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: true
+  },
+  claude: {
+    id: 'claude',
+    name: 'Claude',
+    selectors: {
+      input: '.claude-textarea, textarea[placeholder*="Message Claude"], textarea[placeholder*="发送消息"], textarea[placeholder*="Send a message"], div[contenteditable="true"], div[role="textbox"], .ProseMirror, #prompt-textarea, textarea.Message_textarea__Pzef0, textarea.message-input',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  kimi: {
+    id: 'kimi',
+    name: 'Kimi',
+    selectors: {
+      input: 'div.chat-input-editor[contenteditable="true"], textarea[placeholder*="输入"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'contenteditable',
+    specialHandling: true
+  },
+  deepseek: {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    selectors: {
+      input: 'textarea[data-id="chat-input"], textarea[placeholder], textarea, div[contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: true
+  },
+  tongyi: {
+    id: 'tongyi',
+    name: '通义千问',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  chatglm: {
+    id: 'chatglm',
+    name: '智谱清言',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  doubao: {
+    id: 'doubao',
+    name: '豆包',
+    selectors: {
+      input: 'textarea[data-testid="chat_input_input"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'textarea',
+    specialHandling: false
+  },
+  yuanbao: {
+    id: 'yuanbao',
+    name: '元宝',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  baidu: {
+    id: 'baidu',
+    name: '文心一言',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  metaso: {
+    id: 'metaso',
+    name: '秘塔AI',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  bing: {
+    id: 'bing',
+    name: 'Bing Copilot',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  },
+  bard: {
+    id: 'bard',
+    name: 'Gemini',
+    selectors: {
+      input: 'textarea, input, [contenteditable="true"]',
+      submit: 'button[type="submit"]'
+    },
+    fillStrategy: 'mixed',
+    specialHandling: false
+  }
+};
+
+// URL到平台ID的映射
+const URL_PLATFORM_MAP = {
+  'chat.openai.com': 'chatgpt',
+  'chatgpt.com': 'chatgpt',
+  'claude.ai': 'claude',
+  'www.kimi.com': 'kimi',
+  'kimi.moonshot.cn': 'kimi',
+  'chat.deepseek.com': 'deepseek',
+  'www.tongyi.com': 'tongyi',
+  'tongyi.aliyun.com': 'tongyi',
+  'chatglm.cn': 'chatglm',
+  'www.doubao.com': 'doubao',
+  'doubao.com': 'doubao',
+  'yuanbao.tencent.com': 'yuanbao',
+  'chat.baidu.com': 'baidu',
+  'yiyan.baidu.com': 'baidu',
+  'metaso.cn': 'metaso',
+  'www.bing.com': 'bing',
+  'copilot.microsoft.com': 'bing',
+  'bard.google.com': 'bard',
+  'gemini.google.com': 'bard'
+};
+
+// 检测当前平台
+function detectCurrentPlatform() {
+  const currentUrl = window.location.href;
+  
+  for (const [domain, platformId] of Object.entries(URL_PLATFORM_MAP)) {
+    if (currentUrl.includes(domain)) {
+      return PLATFORM_CONFIGS[platformId] || null;
     }
   }
   
   return null;
 }
 
-// 全局变量
-let currentPlatform = null;
-let uiManager = null;
-let platformAdapter = null;
-let isInitialized = false;
+// DOM工具类
+const DOMUtils = {
+  delay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  },
 
-// Logger 将从 utils/logger.js 全局可用
-
-// ConfigManager 和 DOMUtils 将从全局可用
-
-// 临时的DOM工具（如果全局DOMUtils不可用）
-const TempDOMUtils = {
-  async waitForElement(selector, timeout = 5000) {
+  async waitForElement(selector, timeout = 15000, parent = document) {
     return new Promise((resolve, reject) => {
-      const element = document.querySelector(selector);
-      if (element) {
-        resolve(element);
-        return;
-      }
+      const startTime = Date.now();
       
-      const observer = new MutationObserver(() => {
-        const element = document.querySelector(selector);
+      const checkElement = () => {
+        const element = parent.querySelector(selector);
         if (element) {
-          observer.disconnect();
           resolve(element);
+          return;
         }
-      });
+        
+        if (Date.now() - startTime > timeout) {
+          reject(new Error(`Element not found: ${selector}`));
+          return;
+        }
+        
+        setTimeout(checkElement, 100);
+      };
       
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true
-      });
-      
-      setTimeout(() => {
-        observer.disconnect();
-        reject(new Error(`Element ${selector} not found within ${timeout}ms`));
-      }, timeout);
+      checkElement();
     });
   },
-  
-  async fillInput(element, text) {
-    if (!element) return false;
+
+  async waitForAnyElement(selectors, timeout = 15000) {
+    const selectorArray = typeof selectors === 'string' ? selectors.split(',').map(s => s.trim()) : selectors;
+    
+    for (const selector of selectorArray) {
+      try {
+        const element = await this.waitForElement(selector, timeout / selectorArray.length);
+        if (element) return element;
+      } catch (e) {
+        continue;
+      }
+    }
+    
+    throw new Error('No elements found from selectors');
+  },
+
+  getElementText(element) {
+    if (!element) return '';
+    if (element.tagName.toLowerCase() === 'input' || element.tagName.toLowerCase() === 'textarea') {
+      return element.value || '';
+    }
+    return element.innerText || element.textContent || '';
+  },
+
+  triggerInputEvents(element) {
+    const events = ['input', 'change', 'keyup', 'blur'];
+    events.forEach(eventType => {
+      element.dispatchEvent(new Event(eventType, { bubbles: true }));
+    });
+  },
+
+  simulateKeyPress(element, key) {
+    const eventOptions = {
+      bubbles: true,
+      cancelable: true,
+      key: key,
+      code: key === 'Enter' ? 'Enter' : key
+    };
+    
+    element.dispatchEvent(new KeyboardEvent('keydown', eventOptions));
+    element.dispatchEvent(new KeyboardEvent('keypress', eventOptions));
+    element.dispatchEvent(new KeyboardEvent('keyup', eventOptions));
+  },
+
+  async retryWithDelay(fn, maxAttempts = 3, delay = 1000) {
+    let lastError;
+    
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await fn();
+      } catch (error) {
+        lastError = error;
+        Logger.warn('DOM', `Attempt ${attempt}/${maxAttempts} failed:`, error.message);
+        
+        if (attempt < maxAttempts) {
+          await this.delay(delay * attempt);
+        }
+      }
+    }
+    
+    throw lastError;
+  },
+
+  fillInput(element, text, strategy = 'auto') {
+    if (!element || !text) return false;
+    
+    element.focus();
+    
+    if (strategy === 'auto') {
+      if (element.tagName.toLowerCase() === 'textarea' || element.tagName.toLowerCase() === 'input') {
+        strategy = 'value';
+      } else if (element.contentEditable === 'true') {
+        strategy = 'contenteditable';
+      } else {
+        strategy = 'innerText';
+      }
+    }
     
     try {
-      // 清空现有内容
-      if (element.tagName === 'TEXTAREA' || element.tagName === 'INPUT') {
-        element.value = '';
-        element.focus();
-        element.value = text;
-        element.dispatchEvent(new Event('input', { bubbles: true }));
-      } else if (element.contentEditable === 'true') {
-        element.focus();
-        element.innerText = '';
-        document.execCommand('insertText', false, text);
+      switch (strategy) {
+        case 'value':
+          element.value = text;
+          this.triggerInputEvents(element);
+          break;
+          
+        case 'innerText':
+          element.innerText = text;
+          this.triggerInputEvents(element);
+          break;
+          
+        case 'contenteditable':
+          element.innerHTML = '<p><br></p>';
+          
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          range.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          
+          document.execCommand('insertText', false, text);
+          this.triggerInputEvents(element);
+          break;
+          
+        default:
+          element.value = text;
+          this.triggerInputEvents(element);
       }
-      
-      // 触发回车键
-      setTimeout(() => {
-        const enterEvent = new KeyboardEvent('keydown', {
-          key: 'Enter',
-          code: 'Enter',
-          keyCode: 13,
-          which: 13,
-          bubbles: true
-        });
-        element.dispatchEvent(enterEvent);
-      }, 100);
       
       return true;
     } catch (error) {
-      Logger.error('DOMUtils', 'Failed to fill input:', error);
+      Logger.error('DOM', 'Fill input failed:', error);
       return false;
     }
-  },
-  
-  getElementText(element) {
-    if (!element) return '';
-    return element.value || element.innerText || element.textContent || '';
   }
 };
 
-// 简化的平台适配器
-class SimplePlatformAdapter {
-  constructor(platform) {
-    this.platform = platform;
-    this.logger = Logger;
-    this.domUtils = typeof DOMUtils !== 'undefined' ? DOMUtils : TempDOMUtils;
+// 日志工具
+const Logger = {
+  LEVELS: { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 },
+  currentLevel: 1,
+  PREFIX: '[AI-Prompt-Distributor]',
+
+  formatMessage(level, context, message) {
+    const timestamp = new Date().toISOString().substr(11, 12);
+    return `${this.PREFIX}[${timestamp}][${level}][${context}] ${message}`;
+  },
+
+  debug(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.DEBUG) {
+      console.debug(this.formatMessage('DEBUG', context, message), ...args);
+    }
+  },
+
+  info(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.INFO) {
+      console.info(this.formatMessage('INFO', context, message), ...args);
+    }
+  },
+
+  warn(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.WARN) {
+      console.warn(this.formatMessage('WARN', context, message), ...args);
+    }
+  },
+
+  error(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.ERROR) {
+      console.error(this.formatMessage('ERROR', context, message), ...args);
+    }
   }
-  
+};
+
+// 平台适配器基类
+class PlatformAdapter {
+  constructor(config) {
+    this.config = config;
+    this.logger = Logger;
+  }
+
   async fillQuestion(question) {
     try {
-      this.logger.info('Adapter', `Filling question for ${this.platform.name}`);
+      const inputElement = await this.findInputElement();
       
-      const selectors = this.platform.selectors.input.split(', ');
-      
-      for (const selector of selectors) {
-        try {
-          const element = await TempDOMUtils.waitForElement(selector, 3000);
-          if (element) {
-            const success = await TempDOMUtils.fillInput(element, question);
-            if (success) {
-              this.logger.info('Adapter', 'Question filled successfully');
-              return { success: true };
-            }
-          }
-        } catch (error) {
-          this.logger.debug('Adapter', `Selector ${selector} failed:`, error.message);
-        }
+      if (!inputElement) {
+        throw new Error('Input element not found');
       }
       
-      throw new Error('No suitable input element found');
+      const currentText = DOMUtils.getElementText(inputElement).trim();
+      if (currentText === question.trim()) {
+        this.logger.info('Adapter', 'Question already filled, skipping');
+        return { success: true };
+      }
+      
+      // 应用自定义规则
+      const processedQuestion = this.applyCustomRules(question);
+      
+      const success = await this.fillInputElement(inputElement, processedQuestion);
+      
+      if (!success) {
+        throw new Error('Failed to fill input element');
+      }
+      
+      this.logger.info('Adapter', `Question filled successfully for ${this.config.name}`);
+      return { success: true };
+      
     } catch (error) {
-      this.logger.error('Adapter', 'Failed to fill question:', error);
+      this.logger.error('Adapter', `Failed to fill question for ${this.config.name}:`, error);
       return { success: false, error: error.message };
     }
   }
+
+  async findInputElement() {
+    const selectors = this.config.selectors.input.split(',').map(s => s.trim());
+    
+    try {
+      return await DOMUtils.waitForAnyElement(selectors, 15000);
+    } catch (error) {
+      // 尝试通用选择器
+      const fallbackSelectors = [
+        'textarea',
+        'input[type="text"]',
+        'div[contenteditable="true"]',
+        '[role="textbox"]'
+      ];
+      
+      try {
+        return await DOMUtils.waitForAnyElement(fallbackSelectors, 5000);
+      } catch (e) {
+        return null;
+      }
+    }
+  }
+
+  async fillInputElement(element, text) {
+    const strategy = this.config.fillStrategy;
+    
+    // 清空内容
+    element.focus();
+    
+    if (element.tagName.toLowerCase() === 'textarea' || element.tagName.toLowerCase() === 'input') {
+      element.value = '';
+    } else if (element.contentEditable === 'true') {
+      element.innerHTML = '<p><br></p>';
+    } else {
+      element.innerText = '';
+    }
+    
+    DOMUtils.triggerInputEvents(element);
+    await DOMUtils.delay(100);
+    
+    // Kimi特殊处理
+    if (this.config.specialHandling && this.config.id === 'kimi') {
+      return this.fillKimi(element, text);
+    }
+    
+    // DeepSeek特殊处理
+    if (this.config.specialHandling && this.config.id === 'deepseek') {
+      return this.fillDeepSeek(element, text);
+    }
+    
+    // ChatGPT特殊处理
+    if (this.config.specialHandling && this.config.id === 'chatgpt') {
+      return this.fillChatGPT(element, text);
+    }
+    
+    // 通用填充
+    const success = DOMUtils.fillInput(element, text, strategy);
+    
+    if (success) {
+      await DOMUtils.delay(200);
+    }
+    
+    return success;
+  }
+
+  async fillKimi(element, text) {
+    element.focus();
+    
+    element.innerHTML = '<p><br></p>';
+    await DOMUtils.delay(100);
+    
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    
+    document.execCommand('insertText', false, text);
+    
+    DOMUtils.triggerInputEvents(element);
+    
+    await DOMUtils.delay(200);
+    
+    return true;
+  }
+
+  async fillDeepSeek(element, text) {
+    element.focus();
+    
+    if (element.tagName.toLowerCase() === 'textarea') {
+      element.value = text;
+    } else {
+      element.innerText = text;
+    }
+    
+    DOMUtils.triggerInputEvents(element);
+    
+    await DOMUtils.delay(200);
+    
+    return true;
+  }
+
+  async fillChatGPT(element, text) {
+    const success = DOMUtils.fillInput(element, text, 'auto');
+    
+    if (success) {
+      await DOMUtils.delay(500);
+      
+      // 尝试点击发送按钮
+      const sendButton = document.querySelector('button[data-testid="send-button"], button[aria-label="Send message"], button[type="submit"]');
+      if (sendButton && !sendButton.disabled) {
+        try {
+          sendButton.click();
+          this.logger.info('Adapter', 'Clicked send button for ChatGPT');
+        } catch (e) {
+          DOMUtils.simulateKeyPress(element, 'Enter');
+        }
+      }
+    }
+    
+    return success;
+  }
+
+  applyCustomRules(text) {
+    if (!customRules || customRules.length === 0) {
+      return text;
+    }
+    
+    let processedText = text;
+    
+    for (const rule of customRules) {
+      if (rule.type === 'replace' && rule.pattern) {
+        try {
+          // 简单文本替换
+          const pattern = rule.pattern.split('|||')[0];
+          const replacement = rule.pattern.split('|||')[1] || '';
+          
+          if (pattern && replacement) {
+            processedText = processedText.replace(new RegExp(pattern, 'g'), replacement);
+          }
+        } catch (e) {
+          this.logger.warn('Adapter', 'Failed to apply custom rule:', e);
+        }
+      }
+    }
+    
+    return processedText;
+  }
 }
 
-// 简化的UI管理器
-class SimpleUIManager {
+// UI管理器 - 浮动面板
+class UIManager {
   constructor() {
-    this.logger = Logger;
-    this.config = ConfigManager;
-    this.domUtils = typeof DOMUtils !== 'undefined' ? DOMUtils : TempDOMUtils;
-    this.currentPlatform = null;
     this.uiContainer = null;
     this.isVisible = false;
+    this.position = { x: 20, y: 20 };
+    this.isDragging = false;
+    this.dragOffset = { x: 0, y: 0 };
   }
-  
+
   async init() {
     try {
-      this.currentPlatform = detectPlatformByUrl(window.location.href);
-      
-      if (!this.currentPlatform) {
-        this.logger.debug('UI', 'No supported platform detected');
-        return false;
-      }
-      
       const shouldShow = await this.shouldShowUI();
+      
       if (!shouldShow) {
-        this.logger.debug('UI', 'UI display is disabled');
+        this.logger.debug('UI', 'UI display disabled');
         return false;
       }
       
       setTimeout(() => {
         this.injectUI();
-      }, 1000);
+      }, 1500);
       
-      this.setupMessageListener();
       return true;
     } catch (error) {
       this.logger.error('UI', 'Failed to initialize UI manager:', error);
       return false;
     }
   }
-  
+
   async shouldShowUI() {
-    return await this.config.getConfig('autoShowUI');
-  }
-  
-  setupMessageListener() {
-    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      if (message.action === 'refreshAutoShowUI') {
-        this.handleRefreshUI();
-        sendResponse({ status: 'UI refreshed' });
-        return true;
-      }
-    });
-  }
-  
-  async handleRefreshUI() {
-    const shouldShow = await this.shouldShowUI();
-    
-    if (shouldShow && !this.uiContainer) {
-      this.injectUI();
-    } else if (!shouldShow && this.uiContainer) {
-      this.removeUI();
+    try {
+      const result = await chrome.storage.sync.get({ autoShowUI: true });
+      autoShowUI = result.autoShowUI;
+      return autoShowUI;
+    } catch (error) {
+      return true;
     }
   }
-  
+
+  async loadSettings() {
+    try {
+      const result = await chrome.storage.local.get([
+        'promptTemplates', 'shortcutSettings', 'customRules'
+      ]);
+      
+      promptTemplates = result.promptTemplates || [];
+      shortcutSettings = result.shortcutSettings || {
+        quickFill: 'Alt+Q',
+        distribute: 'Alt+Shift+Q',
+        showPanel: 'Alt+W'
+      };
+      customRules = result.customRules || [];
+      
+      this.logger.info('UI', 'Settings loaded');
+    } catch (error) {
+      this.logger.error('UI', 'Failed to load settings:', error);
+    }
+  }
+
   injectUI() {
     if (this.uiContainer) return;
     
     try {
       this.uiContainer = document.createElement('div');
-      this.uiContainer.className = 'ai-prompt-distributor-container';
+      this.uiContainer.className = 'ai-prompt-distributor-ui';
       this.uiContainer.innerHTML = this.createUIHTML();
       
       document.body.appendChild(this.uiContainer);
@@ -331,623 +616,762 @@ class SimpleUIManager {
         this.showUI();
       }, 300);
       
-      this.logger.info('UI', 'UI injected successfully');
+      this.logger.info('UI', 'Floating UI injected successfully');
     } catch (error) {
       this.logger.error('UI', 'Failed to inject UI:', error);
     }
   }
-  
+
   createUIHTML() {
-    const platforms = [
-      { id: 'kimi', name: 'Kimi', color: '#6e48aa' },
-      { id: 'deepseek', name: 'DeepSeek', color: '#009688' },
-      { id: 'tongyi', name: '通义', color: '#ff9800' },
-      { id: 'chatglm', name: '智谱', color: '#1976d2' },
-      { id: 'doubao', name: '豆包', color: '#4caf50' },
-      { id: 'yuanbao', name: '元宝', color: '#00bcd4' },
-      { id: 'baidu', name: '百度', color: '#2196f3' },
-      { id: 'metaso', name: '秘塔', color: '#9c27b0' }
-    ];
-    
-    const targetOptions = platforms.map(platform => {
-      const isCurrentPlatform = platform.id === this.currentPlatform.id;
-      // 完全移除禁用逻辑
-      
-      return `
-        <div class="target-option">
-          <input type="checkbox" id="target-${platform.id}" 
-                 name="targetPlatform" value="${platform.id}">
-          <label for="target-${platform.id}">
-            <span class="target-icon" style="background-color: ${platform.color}"></span>
-            <span class="target-name">${platform.name}</span>
-            ${isCurrentPlatform ? '<span class="current-badge">当前</span>' : ''}
-          </label>
-        </div>
-      `;
-    }).join('');
+    const platformName = currentPlatform?.name || 'AI平台';
+    const platformColor = currentPlatform?.id === 'kimi' ? '#6e48aa' : 
+                         currentPlatform?.id === 'deepseek' ? '#009688' :
+                         currentPlatform?.id === 'chatgpt' ? '#10a37f' :
+                         currentPlatform?.id === 'claude' ? '#d97706' : '#6e48aa';
     
     return `
-      <div class="floating-container">
-        <div class="header">
-          <div class="logo">
-            <span>AI提示词分发器</span>
+      <div class="apd-floating-panel" style="right: ${this.position.x}px; top: ${this.position.y}px;">
+        <div class="apd-header" style="background: linear-gradient(135deg, ${platformColor}, ${platformColor}dd);">
+          <div class="apd-header-content">
+            <span class="apd-platform-indicator"></span>
+            <span class="apd-title">AI提示词分发器</span>
+            <span class="apd-platform-name">${platformName}</span>
           </div>
-          <button class="close-btn" id="close-btn">×</button>
+          <div class="apd-header-actions">
+            <button class="apd-btn apd-btn-minimize" title="最小化">−</button>
+            <button class="apd-btn apd-btn-close" title="关闭">×</button>
+          </div>
         </div>
         
-        <div class="content">
-          <div class="detected-platform">
-            <span class="platform-icon" style="background-color: ${this.currentPlatform.color}"></span>
-            <span class="platform-name">${this.currentPlatform.name}</span>
-            <span class="verified-badge">✓ 已适配</span>
-          </div>
-
-          <textarea class="prompt-textarea" id="prompt-input" 
-                    placeholder="输入您想同时发送到多个AI平台的问题..."></textarea>
-
-          <div class="action-buttons">
-            <button class="btn btn-primary" id="distribute-btn">立即分发</button>
+        <div class="apd-content">
+          <div class="apd-input-section">
+            <textarea class="apd-textarea" placeholder="输入提示词，按Enter发送，Shift+Enter换行..."></textarea>
+            <div class="apd-input-footer">
+              <div class="apd-char-count">0 字符</div>
+              <div class="apd-input-hint">提示: 可以使用快捷键 ${shortcutSettings.quickFill || 'Alt+Q'} 快速填充</div>
+            </div>
           </div>
           
-          <div class="status-message" id="status-message"></div>
-
-          <div class="targets-container">
-            <span class="targets-title">选择要分发的目标平台：</span>
-            <div class="targets-grid" id="targets-grid">
-              ${targetOptions}
-            </div>
+          <div class="apd-action-section">
+            <button class="apd-btn apd-btn-primary apd-btn-fill">填充</button>
+            <button class="apd-btn apd-btn-secondary apd-btn-templates">📋 模板</button>
           </div>
-
-          <div class="switch-setting">
-            <label class="switch-label">
-              <input type="checkbox" id="auto-show-ui-switch" class="switch-input">
-              <span class="switch-slider"></span>
-              <span class="switch-text">检测到目标网页时自动弹出插件</span>
-            </label>
+          
+          <div class="apd-status-bar">
+            <span class="apd-status-text"></span>
+          </div>
+          
+          <div class="apd-templates-panel" style="display: none;">
+            <div class="apd-templates-header">
+              <span class="apd-templates-title">选择模板</span>
+              <button class="apd-btn apd-btn-close-templates">×</button>
+            </div>
+            <div class="apd-templates-list">
+              ${this.renderTemplatesList()}
+            </div>
           </div>
         </div>
         
-        <div class="footer" id="footer-message">
-          <div class="footer-content">
-            <span id="footer-text">从这里快速分发提示词到多个平台</span>
-            <div class="footer-actions">
-              <button class="footer-btn" id="donate-btn" title="打赏作者">❤️</button>
-              <button class="footer-btn" id="contact-btn" title="联系作者">👤</button>
-            </div>
-          </div>
+        <div class="apd-minimized" style="display: none;">
+          <button class="apd-btn apd-btn-expand" title="展开面板">
+            <span class="apd-expand-icon">🚀</span>
+          </button>
         </div>
       </div>
     `;
   }
-  
+
+  renderTemplatesList() {
+    if (!promptTemplates || promptTemplates.length === 0) {
+      return '<div class="apd-empty-templates">暂无保存的模板<br><span style="font-size: 11px; color: #999;">在插件弹窗中添加模板</span></div>';
+    }
+    
+    return promptTemplates.map(template => `
+      <div class="apd-template-item" data-id="${template.id}" data-content="${this.escapeHtml(template.content)}">
+        <div class="apd-template-name">${this.escapeHtml(template.name)}</div>
+        <div class="apd-template-preview">${this.escapeHtml(template.content.substring(0, 40))}${template.content.length > 40 ? '...' : ''}</div>
+      </div>
+    `).join('');
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
   injectStyles() {
-    if (document.getElementById('ai-prompt-distributor-styles')) return;
+    if (document.getElementById('ai-prompt-distributor-styles-content')) return;
     
     const styleElement = document.createElement('style');
-    styleElement.id = 'ai-prompt-distributor-styles';
+    styleElement.id = 'ai-prompt-distributor-styles-content';
     styleElement.textContent = `
-      :root {
-        --primary-color: #6e48aa;
-        --secondary-color: #9d50bb;
-        --accent-color: #4776e6;
-        --text-dark: #2c3e50;
-        --text-light: #ecf0f1;
-        --success-color: #2ecc71;
-        --error-color: #e74c3c;
-      }
-      
-      .ai-prompt-distributor-container {
+      .ai-prompt-distributor-ui {
         position: fixed;
-        bottom: 30px;
-        right: 30px;
-        top: auto;
-        left: auto;
         z-index: 999999;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-        font-size: 14px;
-        color: var(--text-dark);
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        color: #333;
+        pointer-events: none;
       }
       
-      .floating-container {
-        width: 100%;
+      .apd-floating-panel {
+        position: fixed;
+        width: 320px;
         background: white;
-        display: flex;
-        flex-direction: column;
-        max-height: 600px; /* 接近浏览器限制 */
         border-radius: 12px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.15);
-        opacity: 0;
-        transform: translateY(-20px);
-        transition: all 0.3s ease;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+        pointer-events: auto;
+        animation: apdSlideIn 0.3s ease;
       }
       
-      .floating-container.visible {
-        opacity: 1;
-        transform: translateY(0);
+      @keyframes apdSlideIn {
+        from {
+          opacity: 0;
+          transform: translateY(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
       }
       
-      .header {
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+      .apd-header {
+        padding: 10px 12px;
         color: white;
-        padding: 12px 15px; /* 稍微减小内边距 */
         display: flex;
         align-items: center;
         justify-content: space-between;
-        border-radius: 12px 12px 0 0;
-        flex-shrink: 0; /* 防止头部被压缩 */
+        cursor: grab;
+        user-select: none;
       }
       
-      .logo {
+      .apd-header:active {
+        cursor: grabbing;
+      }
+      
+      .apd-header-content {
         display: flex;
         align-items: center;
-        justify-content: center; /* 居中 */
         gap: 8px;
+      }
+      
+      .apd-platform-indicator {
+        width: 8px;
+        height: 8px;
+        background: rgba(255, 255, 255, 0.9);
+        border-radius: 50%;
+        animation: apdPulse 2s ease-in-out infinite;
+      }
+      
+      @keyframes apdPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
+      
+      .apd-title {
         font-weight: 600;
-        font-size: 15px;
-        width: 100%; /* 让内容居中填满父容器 */
+        font-size: 13px;
       }
       
-      .logo-icon {
-        width: 20px; /* 减小图标大小 */
-        height: 20px;
-      }
-      
-      .close-btn {
+      .apd-platform-name {
+        font-size: 11px;
+        opacity: 0.8;
         background: rgba(255, 255, 255, 0.2);
-        border: none;
-        color: white;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        cursor: pointer;
-        font-size: 18px;
-      }
-      
-      .close-btn:hover {
-        background: rgba(255, 255, 255, 0.3);
-      }
-      
-      .content {
-        padding: 15px; /* 稍微减小内边距 */
-        overflow-y: auto; /* 内容超出时允许滚动 */
-        flex-grow: 1; /* 占据剩余空间 */
-        min-height: 150px; /* 添加一个最小高度，防止内容过少时塌陷 */
-      }
-      
-      .detected-platform {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 16px;
-        background: rgba(110, 72, 170, 0.1);
-        border-radius: 8px;
-        margin-bottom: 16px;
-      }
-      
-      .platform-icon {
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-      }
-      
-      .platform-name {
-        font-weight: 600;
-        color: #6e48aa;
-      }
-      
-      .verified-badge {
-        background: #2ecc71;
-        color: white;
         padding: 2px 8px;
-        border-radius: 12px;
-        font-size: 12px;
-        margin-left: auto;
+        border-radius: 10px;
       }
       
-      .prompt-textarea {
+      .apd-header-actions {
+        display: flex;
+        gap: 4px;
+      }
+      
+      .apd-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.9);
+        transition: background 0.2s;
+        line-height: 1;
+      }
+      
+      .apd-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      
+      .apd-content {
+        padding: 12px;
+      }
+      
+      .apd-input-section {
+        margin-bottom: 12px;
+      }
+      
+      .apd-textarea {
         width: 100%;
-        box-sizing: border-box; /* 让 padding 和 border 不增加宽度 */
-        min-height: 100px; /* 减小最小高度 */
+        min-height: 80px;
+        max-height: 150px;
         padding: 10px;
-        border: 1px solid #ddd;
-        border-radius: 6px;
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
         resize: vertical;
         font-family: inherit;
-        font-size: 14px;
-        margin-bottom: 15px; /* 增加底部间距 */
+        font-size: 13px;
+        line-height: 1.5;
+        transition: border-color 0.2s, box-shadow 0.2s;
+        box-sizing: border-box;
       }
       
-      .prompt-textarea:focus {
+      .apd-textarea:focus {
         outline: none;
         border-color: #6e48aa;
+        box-shadow: 0 0 0 3px rgba(110, 72, 170, 0.1);
       }
       
-      .btn {
-        padding: 8px 16px;
-        border: none;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 14px;
-        font-weight: 500;
-        transition: background-color 0.2s ease;
-      }
-      
-      .btn-primary {
-        background-color: var(--primary-color);
-        color: white;
-      }
-      
-      .btn-primary:hover {
-        background-color: var(--secondary-color);
-      }
-      
-      .btn:disabled {
-        background-color: #ccc;
-        cursor: not-allowed;
-      }
-      
-      .action-buttons {
+      .apd-input-footer {
         display: flex;
-        justify-content: center; /* 居中按钮 */
-        gap: 10px;
-        margin-top: 10px;
-        margin-bottom: 15px;
-      }
-      
-      .status-message {
-        margin-top: 15px;
-        font-size: 13px;
-        min-height: 18px; /* 占位，防止布局跳动 */
-        text-align: center;
-      }
-      
-      .status-message.success {
-        color: var(--success-color);
-      }
-      
-      .status-message.error {
-        color: var(--error-color);
-      }
-      
-      .targets-title {
-        display: block;
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--text-dark);
-        margin-bottom: 10px;
-      }
-      
-      .targets-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); /* 自动填充列 */
-        gap: 10px;
-        margin-bottom: 16px;
-      }
-      
-      .target-option input[type="checkbox"] {
-        display: none;
-      }
-      
-      .target-option label {
-        display: flex;
-        flex-direction: column; /* 图标和文字垂直排列 */
+        justify-content: space-between;
         align-items: center;
-        padding: 10px 5px;
-        border: 1px solid #eee;
-        border-radius: 6px;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        text-align: center;
-        background-color: #f8f9fa;
+        margin-top: 6px;
+        font-size: 11px;
+        color: #999;
       }
       
-      .target-option:not(.disabled) label:hover {
+      .apd-action-section {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      
+      .apd-btn-primary {
+        flex: 1;
+        background: linear-gradient(135deg, #6e48aa, #9d50bb);
+        color: white;
+        padding: 10px 16px;
+        border-radius: 8px;
+        font-weight: 500;
+        transition: transform 0.2s, box-shadow 0.2s;
+      }
+      
+      .apd-btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(110, 72, 170, 0.3);
+        background: linear-gradient(135deg, #6e48aa, #9d50bb);
+      }
+      
+      .apd-btn-secondary {
+        padding: 10px 12px;
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
+        color: #333;
+        transition: border-color 0.2s;
+      }
+      
+      .apd-btn-secondary:hover {
         border-color: #6e48aa;
         background: rgba(110, 72, 170, 0.05);
       }
       
-      .target-option input[type="checkbox"]:checked + label {
-        border-color: var(--primary-color, #6e48aa);
-        background-color: #e8dff5; /* 选中时的背景色 */
-        box-shadow: 0 0 5px rgba(110, 72, 170, 0.3);
+      .apd-status-bar {
+        min-height: 20px;
+        padding: 4px 0;
       }
       
-      .target-option.disabled label {
-        opacity: 0.5;
-        cursor: not-allowed;
-        background: #f8f9fa;
-      }
-      
-      .target-icon {
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        margin-bottom: 5px; /* 图标和文字间距 */
-      }
-      
-      .target-name {
-        font-size: 12px;
-        color: var(--text-dark);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 80px; /* 防止文字过长 */
-      }
-      
-      .current-badge {
-        background: #4776e6;
-        color: white;
-        padding: 1px 6px;
-        border-radius: 8px;
-        font-size: 10px;
-      }
-      
-      .switch-setting {
-        margin: 18px 0 0 0;
-        text-align: left;
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-      }
-      
-      .switch-label {
-        display: flex;
-        align-items: center;
-        font-size: 14px;
-        color: var(--text-dark);
-        font-weight: 500;
-        cursor: pointer;
-        gap: 10px;
-      }
-      
-      .switch-input {
-        display: none;
-      }
-      
-      .switch-slider {
-        width: 38px;
-        height: 22px;
-        background: #e0e0e0;
-        border-radius: 22px;
-        position: relative;
-        transition: background 0.2s;
-        margin-right: 8px;
-        flex-shrink: 0;
-      }
-      
-      .switch-slider::before {
-        content: "";
-        position: absolute;
-        left: 3px;
-        top: 3px;
-        width: 16px;
-        height: 16px;
-        background: #fff;
-        border-radius: 50%;
-        transition: transform 0.2s;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-      }
-      
-      .switch-input:checked + .switch-slider {
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-      }
-      
-      .switch-input:checked + .switch-slider::before {
-        transform: translateX(16px);
-      }
-      
-      .switch-text {
-        user-select: none;
-        color: var(--text-dark);
-        font-size: 14px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-      }
-      
-      .footer {
-        padding: 8px 15px;
-        background-color: #f1f1f1;
-        font-size: 12px;
+      .apd-status-text {
+        font-size: 11px;
         color: #666;
-        text-align: center;
-        flex-shrink: 0;
-        border-top: 1px solid #e0e0e0;
-        border-radius: 0 0 12px 12px;
       }
       
-      .footer-content {
+      .apd-status-text.success {
+        color: #2ecc71;
+      }
+      
+      .apd-status-text.error {
+        color: #e74c3c;
+      }
+      
+      .apd-templates-panel {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: white;
+        border-radius: 12px;
+        z-index: 10;
+        padding: 12px;
+      }
+      
+      .apd-templates-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        margin-bottom: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #f0f0f0;
       }
       
-      .footer-actions {
-        display: flex;
-        gap: 8px;
+      .apd-templates-title {
+        font-weight: 600;
+        font-size: 13px;
+        color: #333;
       }
       
-      .footer-btn {
-        background: none;
-        border: none;
+      .apd-btn-close-templates {
+        color: #999;
+        padding: 0;
+        font-size: 16px;
+      }
+      
+      .apd-templates-list {
+        max-height: 200px;
+        overflow-y: auto;
+      }
+      
+      .apd-template-item {
+        padding: 10px;
+        border: 1px solid #f0f0f0;
+        border-radius: 8px;
+        margin-bottom: 8px;
         cursor: pointer;
-        font-size: 14px;
-        padding: 2px 5px;
-        border-radius: 4px;
         transition: all 0.2s;
       }
       
-      .footer-btn:hover {
-        background-color: rgba(0,0,0,0.05);
+      .apd-template-item:hover {
+        border-color: #6e48aa;
+        background: rgba(110, 72, 170, 0.05);
+      }
+      
+      .apd-template-name {
+        font-weight: 500;
+        font-size: 12px;
+        color: #333;
+        margin-bottom: 4px;
+      }
+      
+      .apd-template-preview {
+        font-size: 11px;
+        color: #999;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      
+      .apd-empty-templates {
+        text-align: center;
+        padding: 30px;
+        color: #999;
+        font-size: 12px;
+      }
+      
+      .apd-minimized {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 1000000;
+      }
+      
+      .apd-btn-expand {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #6e48aa, #9d50bb);
+        color: white;
+        font-size: 20px;
+        box-shadow: 0 4px 16px rgba(110, 72, 170, 0.4);
+        transition: transform 0.2s;
+      }
+      
+      .apd-btn-expand:hover {
+        transform: scale(1.1);
+      }
+      
+      .apd-expand-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
     `;
+    
     document.head.appendChild(styleElement);
   }
-  
+
   bindEvents() {
-    const closeBtn = this.uiContainer.querySelector('#close-btn');
-    const distributeBtn = this.uiContainer.querySelector('#distribute-btn');
-    const autoShowSwitch = this.uiContainer.querySelector('#auto-show-ui-switch');
-    const donateBtn = this.uiContainer.querySelector('#donate-btn');
-    const contactBtn = this.uiContainer.querySelector('#contact-btn');
+    if (!this.uiContainer) return;
+    
+    const minimizeBtn = this.uiContainer.querySelector('.apd-btn-minimize');
+    const closeBtn = this.uiContainer.querySelector('.apd-btn-close');
+    const fillBtn = this.uiContainer.querySelector('.apd-btn-fill');
+    const templatesBtn = this.uiContainer.querySelector('.apd-btn-templates');
+    const textarea = this.uiContainer.querySelector('.apd-textarea');
+    const header = this.uiContainer.querySelector('.apd-header');
+    const panel = this.uiContainer.querySelector('.apd-floating-panel');
+    const closeTemplatesBtn = this.uiContainer.querySelector('.apd-btn-close-templates');
+    const templatesPanel = this.uiContainer.querySelector('.apd-templates-panel');
+    const expandBtn = this.uiContainer.querySelector('.apd-btn-expand');
+    
+    if (minimizeBtn) {
+      minimizeBtn.addEventListener('click', () => this.minimizeUI());
+    }
     
     if (closeBtn) {
       closeBtn.addEventListener('click', () => this.hideUI());
     }
     
-    if (distributeBtn) {
-      distributeBtn.addEventListener('click', () => this.handleDistribute());
+    if (fillBtn) {
+      fillBtn.addEventListener('click', () => this.handleFill());
     }
     
-    if (autoShowSwitch) {
-      this.loadAutoShowSetting(autoShowSwitch);
-      autoShowSwitch.addEventListener('change', (e) => this.handleAutoShowToggle(e));
-    }
-    
-    if (donateBtn) {
-      donateBtn.addEventListener('click', () => {
-        // 打开本地打赏图片
-        const donateImageUrl = chrome.runtime.getURL('images/donate.png');
-        chrome.runtime.sendMessage({ action: 'openTab', url: donateImageUrl });
+    if (templatesBtn) {
+      templatesBtn.addEventListener('click', () => {
+        if (templatesPanel) {
+          templatesPanel.style.display = templatesPanel.style.display === 'none' ? 'block' : 'none';
+        }
       });
     }
     
-    if (contactBtn) {
-      contactBtn.addEventListener('click', () => {
-        // 打开本地联系图片
-        const contactImageUrl = chrome.runtime.getURL('images/contact.png');
-        chrome.runtime.sendMessage({ action: 'openTab', url: contactImageUrl });
+    if (closeTemplatesBtn) {
+      closeTemplatesBtn.addEventListener('click', () => {
+        if (templatesPanel) {
+          templatesPanel.style.display = 'none';
+        }
       });
     }
-  }
-  
-  async loadAutoShowSetting(switchElement) {
-    const autoShowUI = await this.config.getConfig('autoShowUI');
-    switchElement.checked = autoShowUI;
-  }
-  
-  async handleAutoShowToggle(event) {
-    const isEnabled = event.target.checked;
-    await this.config.setConfig('autoShowUI', isEnabled);
-  }
-  
-  async handleDistribute() {
-    const promptInput = this.uiContainer.querySelector('#prompt-input');
-    const distributeBtn = this.uiContainer.querySelector('#distribute-btn');
-    const selectedCheckboxes = this.uiContainer.querySelectorAll('#targets-grid input[type="checkbox"]:checked');
     
-    const question = promptInput.value.trim();
+    if (textarea) {
+      textarea.addEventListener('input', (e) => {
+        const charCount = this.uiContainer.querySelector('.apd-char-count');
+        if (charCount) {
+          charCount.textContent = `${e.target.value.length} 字符`;
+        }
+      });
+      
+      textarea.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.handleFill();
+        }
+      });
+    }
     
-    if (!question) {
-      this.showStatus('请输入要分发的问题！', 'error');
+    // 拖拽功能
+    if (header && panel) {
+      header.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.apd-header-actions')) return;
+        
+        this.isDragging = true;
+        const rect = panel.getBoundingClientRect();
+        this.dragOffset = {
+          x: e.clientX - rect.right,
+          y: e.clientY - rect.top
+        };
+        
+        panel.style.transition = 'none';
+      });
+      
+      document.addEventListener('mousemove', (e) => {
+        if (!this.isDragging) return;
+        
+        const newX = window.innerWidth - e.clientX + this.dragOffset.x;
+        const newY = e.clientY - this.dragOffset.y;
+        
+        this.position.x = Math.max(10, Math.min(window.innerWidth - 330, newX));
+        this.position.y = Math.max(10, Math.min(window.innerHeight - 200, newY));
+        
+        panel.style.right = this.position.x + 'px';
+        panel.style.top = this.position.y + 'px';
+      });
+      
+      document.addEventListener('mouseup', () => {
+        if (this.isDragging) {
+          this.isDragging = false;
+          const panel = this.uiContainer?.querySelector('.apd-floating-panel');
+          if (panel) {
+            panel.style.transition = '';
+          }
+        }
+      });
+    }
+    
+    // 模板点击
+    const templateItems = this.uiContainer.querySelectorAll('.apd-template-item');
+    templateItems.forEach(item => {
+      item.addEventListener('click', () => {
+        const content = item.dataset.content;
+        if (content && textarea) {
+          textarea.value = content;
+          textarea.dispatchEvent(new Event('input'));
+          
+          if (templatesPanel) {
+            templatesPanel.style.display = 'none';
+          }
+          
+          this.showStatus('已加载模板', 'success');
+        }
+      });
+    });
+    
+    if (expandBtn) {
+      expandBtn.addEventListener('click', () => this.expandUI());
+    }
+  }
+
+  async handleFill() {
+    const textarea = this.uiContainer?.querySelector('.apd-textarea');
+    const fillBtn = this.uiContainer?.querySelector('.apd-btn-fill');
+    
+    if (!textarea || !platformAdapter) return;
+    
+    const text = textarea.value.trim();
+    
+    if (!text) {
+      this.showStatus('请输入提示词内容', 'error');
       return;
     }
     
-    if (selectedCheckboxes.length === 0) {
-      this.showStatus('请至少选择一个目标平台！', 'error');
-      return;
-    }
-    
-    const selectedPlatforms = Array.from(selectedCheckboxes).map(checkbox => ({
-      id: checkbox.value,
-      url: this.getPlatformUrl(checkbox.value)
-    }));
-    
-    distributeBtn.disabled = true;
-    this.showStatus('正在分发...', 'info');
+    if (fillBtn) fillBtn.disabled = true;
+    this.showStatus('正在填充...', 'info');
     
     try {
-      const response = await chrome.runtime.sendMessage({
-        action: 'distributeQuestion',
-        question: question,
-        platforms: selectedPlatforms
-      });
+      const result = await platformAdapter.fillQuestion(text);
       
-      if (response && response.results) {
-        const successes = response.results.filter(r => r.success).length;
-        const failures = response.results.length - successes;
-        
-        let message = `分发完成: ${successes} 个成功`;
-        if (failures > 0) {
-          message += `, ${failures} 个失败`;
-          this.showStatus(message, 'error');
-        } else {
-          this.showStatus(message, 'success');
-        }
+      if (result.success) {
+        this.showStatus('✅ 填充成功', 'success');
+        this.logger.info('UI', `Question filled to ${currentPlatform?.name}`);
       } else {
-        throw new Error('未收到有效响应');
+        this.showStatus('❌ 填充失败: ' + (result.error || '未知错误'), 'error');
       }
     } catch (error) {
-      this.logger.error('UI', 'Distribution failed:', error);
-      this.showStatus(`分发失败: ${error.message}`, 'error');
+      this.showStatus('❌ 填充失败: ' + error.message, 'error');
+      this.logger.error('UI', 'Fill failed:', error);
     } finally {
-      distributeBtn.disabled = false;
+      if (fillBtn) fillBtn.disabled = false;
     }
   }
-  
-  getPlatformUrl(platformId) {
-    const urls = {
-      chatgpt: 'https://chat.openai.com',
-      claude: 'https://claude.ai',
-      kimi: 'https://kimi.moonshot.cn',
-      deepseek: 'https://chat.deepseek.com',
-      tongyi: 'https://tongyi.aliyun.com',
-      baidu: 'https://yiyan.baidu.com'
-    };
-    return urls[platformId] || '';
-  }
-  
+
   showStatus(message, type = 'info') {
-    const statusElement = this.uiContainer.querySelector('#status-message');
-    if (statusElement) {
-      statusElement.textContent = message;
-      statusElement.className = `status-message ${type}`;
-      
-      if (type === 'success') {
-        setTimeout(() => {
-          if (statusElement.textContent === message) {
-            statusElement.textContent = '';
-            statusElement.className = 'status-message';
-          }
-        }, 5000);
-      }
+    const statusText = this.uiContainer?.querySelector('.apd-status-text');
+    if (!statusText) return;
+    
+    statusText.textContent = message;
+    statusText.className = 'apd-status-text';
+    
+    if (type === 'success') {
+      statusText.classList.add('success');
+    } else if (type === 'error') {
+      statusText.classList.add('error');
     }
+    
+    setTimeout(() => {
+      if (statusText.textContent === message) {
+        statusText.textContent = '';
+        statusText.className = 'apd-status-text';
+      }
+    }, 3000);
   }
-  
+
   showUI() {
-    if (this.uiContainer) {
-      const container = this.uiContainer.querySelector('.floating-container');
-      if (container) {
-        container.classList.add('visible');
-        this.isVisible = true;
-      }
+    const panel = this.uiContainer?.querySelector('.apd-floating-panel');
+    const minimized = this.uiContainer?.querySelector('.apd-minimized');
+    
+    if (panel) {
+      panel.style.display = 'block';
     }
+    if (minimized) {
+      minimized.style.display = 'none';
+    }
+    
+    this.isVisible = true;
   }
-  
+
   hideUI() {
-    if (this.uiContainer) {
-      const container = this.uiContainer.querySelector('.floating-container');
-      if (container) {
-        container.classList.remove('visible');
-        this.isVisible = false;
-        
-        setTimeout(() => {
-          this.removeUI();
-        }, 300);
-      }
+    const panel = this.uiContainer?.querySelector('.apd-floating-panel');
+    const minimized = this.uiContainer?.querySelector('.apd-minimized');
+    
+    if (panel) {
+      panel.style.display = 'none';
+    }
+    if (minimized) {
+      minimized.style.display = 'none';
+    }
+    
+    this.isVisible = false;
+  }
+
+  minimizeUI() {
+    const panel = this.uiContainer?.querySelector('.apd-floating-panel');
+    const minimized = this.uiContainer?.querySelector('.apd-minimized');
+    
+    if (panel) {
+      panel.style.display = 'none';
+    }
+    if (minimized) {
+      minimized.style.display = 'block';
     }
   }
-  
-  removeUI() {
+
+  expandUI() {
+    this.showUI();
+  }
+
+  toggleUI() {
+    if (this.isVisible) {
+      this.hideUI();
+    } else {
+      this.showUI();
+    }
+  }
+
+  destroy() {
     if (this.uiContainer) {
       this.uiContainer.remove();
       this.uiContainer = null;
-      this.isVisible = false;
+    }
+    this.logger.info('UI', 'UI Manager destroyed');
+  }
+}
+
+// 快捷键管理器
+class ShortcutManager {
+  constructor() {
+    this.shortcuts = {};
+    this.isListening = false;
+  }
+
+  init() {
+    this.loadShortcuts();
+    this.setupListener();
+    this.isListening = true;
+    Logger.info('Shortcuts', 'Shortcut manager initialized');
+  }
+
+  async loadShortcuts() {
+    try {
+      const result = await chrome.storage.local.get('shortcutSettings');
+      shortcutSettings = result.shortcutSettings || {
+        quickFill: 'Alt+Q',
+        distribute: 'Alt+Shift+Q',
+        showPanel: 'Alt+W'
+      };
+      
+      this.shortcuts = {
+        quickFill: this.parseShortcut(shortcutSettings.quickFill),
+        distribute: this.parseShortcut(shortcutSettings.distribute),
+        showPanel: this.parseShortcut(shortcutSettings.showPanel)
+      };
+      
+    } catch (error) {
+      Logger.error('Shortcuts', 'Failed to load shortcuts:', error);
     }
   }
-  
-  destroy() {
-    this.removeUI();
-    this.logger.info('UI', 'UI Manager destroyed');
+
+  parseShortcut(shortcutString) {
+    if (!shortcutString) return null;
+    
+    const parts = shortcutString.split('+').map(p => p.trim().toLowerCase());
+    const keys = {
+      ctrl: false,
+      alt: false,
+      shift: false,
+      meta: false,
+      key: null
+    };
+    
+    parts.forEach(part => {
+      switch (part) {
+        case 'ctrl':
+        case 'control':
+          keys.ctrl = true;
+          break;
+        case 'alt':
+          keys.alt = true;
+          break;
+        case 'shift':
+          keys.shift = true;
+          break;
+        case 'meta':
+        case 'cmd':
+        case 'command':
+          keys.meta = true;
+          break;
+        default:
+          keys.key = part;
+      }
+    });
+    
+    return keys;
+  }
+
+  setupListener() {
+    document.addEventListener('keydown', (e) => {
+      if (!this.isListening) return;
+      
+      // 忽略在输入框中的按键
+      const target = e.target;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || 
+          target.contentEditable === 'true') {
+        // 只有当目标是我们自己的UI元素时才处理
+        if (!target.closest('.ai-prompt-distributor-ui')) {
+          return;
+        }
+      }
+      
+      // 检查快捷键匹配
+      for (const [action, keys] of Object.entries(this.shortcuts)) {
+        if (!keys) continue;
+        
+        const matches = 
+          (keys.ctrl === e.ctrlKey) &&
+          (keys.alt === e.altKey) &&
+          (keys.shift === e.shiftKey) &&
+          (keys.meta === e.metaKey) &&
+          (keys.key === e.key.toLowerCase());
+        
+        if (matches) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.executeAction(action);
+          break;
+        }
+      }
+    }, true);
+  }
+
+  async executeAction(action) {
+    Logger.info('Shortcuts', `Executing shortcut action: ${action}`);
+    
+    switch (action) {
+      case 'quickFill':
+        if (uiManager) {
+          if (!uiManager.isVisible) {
+            uiManager.showUI();
+            await DOMUtils.delay(100);
+          }
+          const textarea = uiManager.uiContainer?.querySelector('.apd-textarea');
+          if (textarea) {
+            textarea.focus();
+          }
+        }
+        break;
+        
+      case 'distribute':
+        if (uiManager && platformAdapter) {
+          await uiManager.handleFill();
+        }
+        break;
+        
+      case 'showPanel':
+        if (uiManager) {
+          uiManager.toggleUI();
+        }
+        break;
+    }
   }
 }
 
@@ -959,7 +1383,7 @@ async function initContentScript() {
     Logger.info('Content', 'Initializing content script');
     
     // 检测当前平台
-    currentPlatform = detectPlatformByUrl(window.location.href);
+    currentPlatform = detectCurrentPlatform();
     
     if (!currentPlatform) {
       Logger.debug('Content', 'No supported platform detected');
@@ -969,12 +1393,17 @@ async function initContentScript() {
     Logger.info('Content', `Detected platform: ${currentPlatform.name}`);
     
     // 创建平台适配器
-    platformAdapter = new SimplePlatformAdapter(currentPlatform);
+    platformAdapter = new PlatformAdapter(currentPlatform);
     
-    // 初始化UI管理器
-    uiManager = new SimpleUIManager();
+    // 创建快捷键管理器
+    const shortcutManager = new ShortcutManager();
+    shortcutManager.init();
+    
+    // 创建UI管理器
+    uiManager = new UIManager();
+    await uiManager.loadSettings();
+    
     const uiInitialized = await uiManager.init();
-    
     if (uiInitialized) {
       Logger.info('Content', 'UI Manager initialized successfully');
     }
@@ -984,6 +1413,7 @@ async function initContentScript() {
     
     isInitialized = true;
     Logger.info('Content', 'Content script initialization completed');
+    
   } catch (error) {
     Logger.error('Content', 'Failed to initialize content script:', error);
   }
@@ -992,9 +1422,10 @@ async function initContentScript() {
 // 设置消息监听器
 function setupMessageListeners() {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    Logger.debug('Content', 'Received message:', message.action);
+    
     switch (message.action) {
       case 'ping':
-        // 检查Content Script是否完全准备好
         const isReady = platformAdapter && uiManager;
         sendResponse({ status: isReady ? 'ready' : 'not_ready' });
         break;
@@ -1012,7 +1443,7 @@ function setupMessageListeners() {
               Logger.error('Content', 'Failed to fill question:', error);
               sendResponse({ success: false, error: error.message });
             });
-          return true; // 保持消息通道开放
+          return true;
         } else {
           sendResponse({ success: false, error: 'No platform adapter available' });
         }
@@ -1027,8 +1458,15 @@ function setupMessageListeners() {
 // 处理自动显示UI的刷新
 async function handleRefreshAutoShowUI() {
   try {
+    const result = await chrome.storage.sync.get({ autoShowUI: true });
+    autoShowUI = result.autoShowUI;
+    
     if (uiManager) {
-      await uiManager.handleRefreshUI();
+      if (autoShowUI && !uiManager.isVisible) {
+        uiManager.showUI();
+      } else if (!autoShowUI && uiManager.isVisible) {
+        uiManager.hideUI();
+      }
     }
   } catch (error) {
     Logger.error('Content', 'Failed to refresh UI:', error);

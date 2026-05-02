@@ -1,51 +1,225 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
     <meta charset="utf-8">
-    <title>AI Prompts Linkage</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI提示词分发器</title>
     <link rel="stylesheet" href="popup.css">
-    <script src="../config/platforms.js"></script>
 </head>
 <body>
-    <div class="container">
+    <div class="main-container">
         <div class="header">
-            <h1>AI Prompts Linkage</h1>
-            <p class="subtitle">智能提示词分发工具</p>
-        </div>
-        
-        <div class="content">
-            <div class="input-section">
-                <label for="promptInput">输入提示词</label>
-                <textarea id="promptInput" placeholder="请输入您的提示词内容..."></textarea>
-            </div>
-            
-            <div class="platform-section">
-                <label>选择目标平台</label>
-                <div id="platformList" class="platform-list">
-                    <!-- 平台选项将通过 JavaScript 动态生成 -->
+            <div class="header-content">
+                <div class="logo">
+                    <span class="logo-icon">🤖</span>
+                    <span class="logo-text">AI提示词分发器</span>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" id="templatesBtn" title="模板管理">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14,2 14,8 20,8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                            <polyline points="10,9 9,9 8,9"></polyline>
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="settingsBtn" title="设置">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="backBtn" title="返回" style="display: none;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="15,18 9,12 15,6"></polyline>
+                        </svg>
+                    </button>
                 </div>
             </div>
-            
-            <div class="action-section">
-                <button id="distributeBtn" class="btn btn-primary">分发到选中平台</button>
-                <button id="selectAllBtn" class="btn btn-secondary">全选</button>
-                <button id="clearBtn" class="btn btn-secondary">清空</button>
+        </div>
+
+        <div class="content" id="mainView">
+            <div class="prompt-section">
+                <div class="section-header">
+                    <span class="section-title">提示词内容</span>
+                    <span class="char-count" id="charCount">0 字符</span>
+                </div>
+                <div class="textarea-wrapper">
+                    <textarea id="promptInput" placeholder="请输入您的提示词内容..."></textarea>
+                </div>
+                <div class="quick-actions">
+                    <button class="quick-btn" id="clearPromptBtn">清空</button>
+                    <button class="quick-btn" id="useTemplateBtn">使用模板</button>
+                </div>
             </div>
-            
-            <div class="status-section">
-                <div id="statusMessage" class="status-message"></div>
+
+            <div class="platform-section">
+                <div class="section-header">
+                    <span class="section-title">选择平台</span>
+                    <div class="platform-actions">
+                        <button class="quick-btn" id="selectAllBtn">全选</button>
+                        <button class="quick-btn" id="deselectAllBtn">取消全选</button>
+                    </div>
+                </div>
+                <div class="platform-grid" id="platformGrid">
+                </div>
+            </div>
+
+            <div class="action-section">
+                <button class="primary-btn" id="distributeBtn">
+                    <span class="btn-icon">🚀</span>
+                    <span class="btn-text">分发到选中平台</span>
+                </button>
+                <div class="options-row">
+                    <label class="switch-option">
+                        <input type="checkbox" id="autoSubmit" checked>
+                        <span class="switch"></span>
+                        <span class="label-text">自动提交</span>
+                    </label>
+                    <label class="switch-option">
+                        <input type="checkbox" id="closeTabsAfter">
+                        <span class="switch"></span>
+                        <span class="label-text">完成后关闭标签</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="status-section" id="statusSection">
+                <div class="status-bar">
+                    <div class="status-progress" id="statusProgress"></div>
+                </div>
+                <div class="status-info">
+                    <span class="status-text" id="statusText">就绪</span>
+                    <span class="status-stats" id="statusStats"></span>
+                </div>
             </div>
         </div>
-        
-        <div class="footer">
-            <div class="footer-buttons">
-                <button id="donateBtn" class="footer-btn">💖 赞助</button>
-                <button id="contactBtn" class="footer-btn">📧 联系</button>
+
+        <div class="content" id="templatesView" style="display: none;">
+            <div class="templates-header">
+                <div class="template-form">
+                    <input type="text" id="templateName" placeholder="模板名称" class="form-input">
+                    <textarea id="templateContent" placeholder="模板内容..." class="form-textarea"></textarea>
+                    <div class="template-category">
+                        <label class="section-title">分类</label>
+                        <select id="templateCategory" class="form-select">
+                            <option value="通用">通用</option>
+                            <option value="写作">写作</option>
+                            <option value="编程">编程</option>
+                            <option value="翻译">翻译</option>
+                            <option value="分析">分析</option>
+                            <option value="其他">其他</option>
+                        </select>
+                    </div>
+                    <button class="primary-btn" id="saveTemplateBtn">保存模板</button>
+                </div>
             </div>
-            <p class="version">v1.1</p>
+
+            <div class="templates-list-section">
+                <div class="section-header">
+                    <span class="section-title">已保存的模板</span>
+                    <div class="filter-buttons">
+                        <button class="filter-btn active" data-category="全部">全部</button>
+                        <button class="filter-btn" data-category="通用">通用</button>
+                        <button class="filter-btn" data-category="写作">写作</button>
+                        <button class="filter-btn" data-category="编程">编程</button>
+                        <button class="filter-btn" data-category="翻译">翻译</button>
+                    </div>
+                </div>
+                <div class="templates-list" id="templatesList">
+                </div>
+            </div>
+        </div>
+
+        <div class="content" id="settingsView" style="display: none;">
+            <div class="settings-section">
+                <div class="section-title">黑白名单</div>
+                <div class="settings-group">
+                    <label class="setting-label">白名单（仅分发到这些平台）</label>
+                    <div class="multi-select" id="whitelistSelect">
+                    </div>
+                    <label class="setting-label">黑名单（不分发到这些平台）</label>
+                    <div class="multi-select" id="blacklistSelect">
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="section-title">快捷键设置</div>
+                <div class="settings-group">
+                    <div class="shortcut-item">
+                        <span class="setting-label">快速填充</span>
+                        <input type="text" class="shortcut-input" id="shortcutQuickFill" value="Alt+Q" readonly>
+                    </div>
+                    <div class="shortcut-item">
+                        <span class="setting-label">一键分发</span>
+                        <input type="text" class="shortcut-input" id="shortcutDistribute" value="Alt+Shift+Q" readonly>
+                    </div>
+                    <div class="shortcut-item">
+                        <span class="setting-label">显示/隐藏面板</span>
+                        <input type="text" class="shortcut-input" id="shortcutShowPanel" value="Alt+W" readonly>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="section-title">自定义规则</div>
+                <div class="settings-group">
+                    <div class="rule-form">
+                        <select id="ruleType" class="form-select">
+                            <option value="replace">文本替换</option>
+                            <option value="prefix">添加前缀</option>
+                            <option value="suffix">添加后缀</option>
+                        </select>
+                        <input type="text" id="rulePattern" placeholder="匹配规则（或文本）" class="form-input">
+                        <input type="text" id="ruleReplacement" placeholder="替换文本" class="form-input">
+                        <button class="primary-btn" id="addRuleBtn">添加规则</button>
+                    </div>
+                    <div class="rules-list" id="rulesList">
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="section-title">其他设置</div>
+                <div class="settings-group">
+                    <label class="switch-option">
+                        <input type="checkbox" id="autoShowUI" checked>
+                        <span class="switch"></span>
+                        <span class="label-text">在AI平台自动显示浮动面板</span>
+                    </label>
+                    <label class="switch-option">
+                        <input type="checkbox" id="rememberSelection" checked>
+                        <span class="switch"></span>
+                        <span class="label-text">记忆上次选择的平台</span>
+                    </label>
+                    <div class="setting-item">
+                        <span class="setting-label">最大并发数</span>
+                        <select id="maxConcurrent" class="form-select">
+                            <option value="3">3 个</option>
+                            <option value="5" selected>5 个</option>
+                            <option value="8">8 个</option>
+                            <option value="10">10 个</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="section-title">关于</div>
+                <div class="settings-group">
+                    <div class="about-info">
+                        <p><strong>AI提示词分发器</strong></p>
+                        <p>版本：2.0.0</p>
+                        <p>一键将提示词分发到多个AI平台</p>
+                        <p class="about-features">支持平台：ChatGPT、Claude、Kimi、DeepSeek、通义千问、智谱清言、豆包、元宝、文心一言、秘塔AI、Bing Copilot、Gemini</p>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
-    
+
     <script src="popup.js"></script>
 </body>
 </html>
