@@ -1,28 +1,243 @@
 // Background script for AI Prompt Distributor
-// 使用新架构的后台脚本
+// 后台脚本：负责标签页管理、并行分发和消息路由
 
-// 简化的日志工具
+// 错误类型定义
+const ErrorTypes = {
+  NETWORK_ERROR: 'NETWORK_ERROR',
+  TIMEOUT_ERROR: 'TIMEOUT_ERROR',
+  TAB_NOT_FOUND: 'TAB_NOT_FOUND',
+  CONTENT_SCRIPT_ERROR: 'CONTENT_SCRIPT_ERROR',
+  UNKNOWN_ERROR: 'UNKNOWN_ERROR'
+};
+
+// 统一错误处理类
+class ErrorHandler {
+  static classifyError(error) {
+    const message = error.message || '';
+    
+    if (message.includes('network') || message.includes('Network') || 
+        message.includes('connection') || message.includes('fetch')) {
+      return ErrorTypes.NETWORK_ERROR;
+    }
+    if (message.includes('timeout') || message.includes('Timeout')) {
+      return ErrorTypes.TIMEOUT_ERROR;
+    }
+    if (message.includes('tab') || message.includes('Tab')) {
+      return ErrorTypes.TAB_NOT_FOUND;
+    }
+    if (message.includes('content script') || message.includes('Cannot access')) {
+      return ErrorTypes.CONTENT_SCRIPT_ERROR;
+    }
+    
+    return ErrorTypes.UNKNOWN_ERROR;
+  }
+
+  static getUserFriendlyMessage(error, platformId) {
+    const errorType = this.classifyError(error);
+    const platformName = getPlatformById(platformId)?.name || platformId;
+    
+    switch (errorType) {
+      case ErrorTypes.NETWORK_ERROR:
+        return `${platformName}: 网络连接失败，请检查网络后重试`;
+      case ErrorTypes.TIMEOUT_ERROR:
+        return `${platformName}: 操作超时，页面可能加载较慢，请稍后重试`;
+      case ErrorTypes.TAB_NOT_FOUND:
+        return `${platformName}: 标签页不存在或已关闭`;
+      case ErrorTypes.CONTENT_SCRIPT_ERROR:
+        return `${platformName}: 页面脚本注入失败，请刷新页面后重试`;
+      default:
+        return `${platformName}: ${error.message || '未知错误'}`;
+    }
+  }
+
+  static shouldRetry(error) {
+    const errorType = this.classifyError(error);
+    return [
+      ErrorTypes.NETWORK_ERROR,
+      ErrorTypes.TIMEOUT_ERROR,
+      ErrorTypes.CONTENT_SCRIPT_ERROR
+    ].includes(errorType);
+  }
+}
+
+// 分布式调度器
+class DistributionScheduler {
+  constructor() {
+    this.maxConcurrent = 5; // 最大并发数
+    this.runningTasks = 0;
+    this.taskQueue = [];
+    this.results = new Map();
+  }
+
+  async execute(tasks, onProgress) {
+    return new Promise((resolve) => {
+      const totalTasks = tasks.length;
+      let completedTasks = 0;
+
+      const runNext = () => {
+        while (this.runningTasks < this.maxConcurrent && this.taskQueue.length > 0) {
+          const task = this.taskQueue.shift();
+          this.runningTasks++;
+          
+          this.executeTask(task).then((result) => {
+            this.results.set(task.platformId, result);
+            completedTasks++;
+            this.runningTasks--;
+            
+            if (onProgress) {
+              onProgress({
+                completed: completedTasks,
+                total: totalTasks,
+                platform: task.platformId,
+                result
+              });
+            }
+            
+            runNext();
+          });
+        }
+
+        if (completedTasks >= totalTasks && this.runningTasks === 0) {
+          resolve(Array.from(this.results.values()));
+        }
+      };
+
+      this.taskQueue = [...tasks];
+      runNext();
+    });
+  }
+
+  async executeTask(task) {
+    const { platformId, question, maxRetries = 3 } = task;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        Logger.info('SCHEDULER', `Executing task for ${platformId}, attempt ${attempt}/${maxRetries}`);
+        
+        const result = await distributeToPlatform(platformId, question);
+        
+        if (result.success) {
+          Logger.info('SCHEDULER', `Task succeeded for ${platformId}`);
+          return {
+            platform: platformId,
+            success: true,
+            attempt
+          };
+        } else {
+          throw new Error(result.error || 'Task failed');
+        }
+      } catch (error) {
+        lastError = error;
+        Logger.warn('SCHEDULER', `Task failed for ${platformId}, attempt ${attempt}:`, error.message);
+        
+        if (attempt < maxRetries && ErrorHandler.shouldRetry(error)) {
+          const delay = 1000 * attempt; // 渐进式延迟
+          await delay(delay);
+        } else {
+          break;
+        }
+      }
+    }
+
+    const userMessage = ErrorHandler.getUserFriendlyMessage(lastError, platformId);
+    Logger.error('SCHEDULER', `Task failed permanently for ${platformId}:`, userMessage);
+    
+    return {
+      platform: platformId,
+      success: false,
+      error: userMessage,
+      attempts: maxRetries
+    };
+  }
+}
+
+// 统一日志工具
 const Logger = {
-  info: (category, message, ...args) => console.log(`[${category}] ${message}`, ...args),
-  debug: (category, message, ...args) => console.debug(`[${category}] ${message}`, ...args),
-  error: (category, message, ...args) => console.error(`[${category}] ${message}`, ...args)
+  LEVELS: { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 },
+  currentLevel: 1,
+
+  formatMessage(level, context, message) {
+    const timestamp = new Date().toISOString().substr(11, 12);
+    return `[${timestamp}][${level}][${context}] ${message}`;
+  },
+
+  debug(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.DEBUG) {
+      console.debug(this.formatMessage('DEBUG', context, message), ...args);
+    }
+  },
+
+  info(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.INFO) {
+      console.info(this.formatMessage('INFO', context, message), ...args);
+    }
+  },
+
+  warn(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.WARN) {
+      console.warn(this.formatMessage('WARN', context, message), ...args);
+    }
+  },
+
+  error(context, message, ...args) {
+    if (this.currentLevel <= this.LEVELS.ERROR) {
+      console.error(this.formatMessage('ERROR', context, message), ...args);
+    }
+  },
+
+  startTimer(context, operation) {
+    const startTime = Date.now();
+    this.debug(context, `Starting: ${operation}`);
+    
+    return () => {
+      const duration = Date.now() - startTime;
+      this.info(context, `${operation} completed in ${duration}ms`);
+      return duration;
+    };
+  }
 };
 
-// 平台URL映射
-const PLATFORM_URLS = {
-  chatgpt: 'https://chat.openai.com',
-  claude: 'https://claude.ai',
-  kimi: 'https://www.kimi.com',
-  deepseek: 'https://chat.deepseek.com',
-  tongyi: 'https://www.tongyi.com',  // 修改为新域名
-  baidu: 'https://yiyan.baidu.com',
-  bing: 'https://www.bing.com/chat',
-  bard: 'https://gemini.google.com',
-  chatglm: 'https://chatglm.cn',
-  doubao: 'https://www.doubao.com',
-  metaso: 'https://metaso.cn',
-  yuanbao: 'https://yuanbao.tencent.com'
-};
+// 平台URL映射（从统一配置获取）
+function getPlatformUrl(platformId) {
+  const platforms = {
+    chatgpt: 'https://chat.openai.com',
+    claude: 'https://claude.ai',
+    kimi: 'https://www.kimi.com',
+    deepseek: 'https://chat.deepseek.com',
+    tongyi: 'https://www.tongyi.com',
+    baidu: 'https://yiyan.baidu.com',
+    bing: 'https://www.bing.com/chat',
+    bard: 'https://gemini.google.com',
+    chatglm: 'https://chatglm.cn',
+    doubao: 'https://www.doubao.com',
+    metaso: 'https://metaso.cn',
+    yuanbao: 'https://yuanbao.tencent.com'
+  };
+  return platforms[platformId];
+}
+
+function getPlatformById(platformId) {
+  const platforms = {
+    chatgpt: { id: 'chatgpt', name: 'ChatGPT' },
+    claude: { id: 'claude', name: 'Claude' },
+    kimi: { id: 'kimi', name: 'Kimi' },
+    deepseek: { id: 'deepseek', name: 'DeepSeek' },
+    tongyi: { id: 'tongyi', name: '通义千问' },
+    baidu: { id: 'baidu', name: '文心一言' },
+    bing: { id: 'bing', name: 'Bing Copilot' },
+    bard: { id: 'bard', name: 'Gemini' },
+    chatglm: { id: 'chatglm', name: '智谱清言' },
+    doubao: { id: 'doubao', name: '豆包' },
+    metaso: { id: 'metaso', name: '秘塔AI' },
+    yuanbao: { id: 'yuanbao', name: '元宝' }
+  };
+  return platforms[platformId];
+}
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 // 监听来自popup和content script的消息
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -47,6 +262,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: true });
       return false;
       
+    case 'getPlatforms':
+      const enabledPlatforms = [
+        { id: 'chatgpt', name: 'ChatGPT', color: '#10a37f', icon: '🤖', baseUrl: 'https://chat.openai.com' },
+        { id: 'claude', name: 'Claude', color: '#d97706', icon: '🧠', baseUrl: 'https://claude.ai' },
+        { id: 'kimi', name: 'Kimi', color: '#6e48aa', icon: '🌙', baseUrl: 'https://www.kimi.com' },
+        { id: 'deepseek', name: 'DeepSeek', color: '#009688', icon: '🔍', baseUrl: 'https://chat.deepseek.com' },
+        { id: 'tongyi', name: '通义千问', color: '#ff9800', icon: '🤖', baseUrl: 'https://www.tongyi.com' },
+        { id: 'chatglm', name: '智谱清言', color: '#1976d2', icon: '🚀', baseUrl: 'https://chatglm.cn' },
+        { id: 'doubao', name: '豆包', color: '#4caf50', icon: '🎒', baseUrl: 'https://www.doubao.com' },
+        { id: 'yuanbao', name: '元宝', color: '#00bcd4', icon: '💰', baseUrl: 'https://yuanbao.tencent.com' },
+        { id: 'baidu', name: '文心一言', color: '#2196f3', icon: '🎯', baseUrl: 'https://yiyan.baidu.com' },
+        { id: 'metaso', name: '秘塔AI', color: '#9c27b0', icon: '🗼', baseUrl: 'https://metaso.cn' },
+        { id: 'bing', name: 'Bing Copilot', color: '#0078d4', icon: '🔍', baseUrl: 'https://www.bing.com/chat' },
+        { id: 'bard', name: 'Gemini', color: '#4285f4', icon: '✨', baseUrl: 'https://gemini.google.com' }
+      ];
+      sendResponse({ platforms: enabledPlatforms });
+      return false;
+      
+    case 'ping':
+      sendResponse({ status: 'alive' });
+      return false;
+      
     default:
       Logger.debug('Background', 'Unknown message action:', message.action);
   }
@@ -54,132 +291,103 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 // 处理问题分发
 async function handleDistributeQuestion(question, platforms) {
-  Logger.info('Background', `Starting distribution to ${platforms.length} platforms`);
-  const results = [];
+  const timer = Logger.startTimer('Background', `Distribution to ${platforms.length} platforms`);
   
-  // 并行处理所有平台（提高效率）
-  const promises = platforms.map(async (platform) => {
-    try {
-      const result = await distributeToPlatform(platform, question);
-      return {
-        platform: platform.id,
-        success: result.success,
-        error: result.error
-      };
-    } catch (error) {
-      Logger.error('Background', `Failed to distribute to ${platform.id}:`, error);
-      return {
-        platform: platform.id,
-        success: false,
-        error: error.message
-      };
-    }
-  });
+  const scheduler = new DistributionScheduler();
   
-  const results_array = await Promise.allSettled(promises);
+  const tasks = platforms.map(platform => ({
+    platformId: platform.id,
+    question,
+    maxRetries: 3
+  }));
   
-  // 处理结果
-  results_array.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      results.push(result.value);
-    } else {
-      results.push({
-        platform: platforms[index].id,
-        success: false,
-        error: result.reason?.message || 'Unknown error'
-      });
-    }
-  });
+  const results = await scheduler.execute(tasks);
+  
+  Logger.logDistribution = function(question, platforms, results) {
+    const summary = {
+      question: question.substring(0, 100) + (question.length > 100 ? '...' : ''),
+      targetPlatforms: platforms.map(p => p.id),
+      totalPlatforms: platforms.length,
+      successCount: results.filter(r => r.success).length,
+      failureCount: results.filter(r => !r.success).length,
+      results
+    };
+    this.info('DISTRIBUTION', 'Distribution completed', summary);
+  }.bind(Logger);
+  
+  Logger.logDistribution(question, platforms, results);
+  timer();
   
   return results;
 }
 
 // 分发到单个平台
-async function distributeToPlatform(platform, question) {
+async function distributeToPlatform(platformId, question) {
   try {
-    const platformUrl = PLATFORM_URLS[platform.id];
-    Logger.info('Background', `Distributing to ${platform.id}, URL: ${platformUrl}`);
+    const platformUrl = getPlatformUrl(platformId);
+    const platformName = getPlatformById(platformId)?.name || platformId;
     
-    // 查找现有标签页
+    Logger.info('Background', `Distributing to ${platformName}, URL: ${platformUrl}`);
+    
     const existingTab = await findExistingTab(platformUrl);
-    
     let targetTab;
     
     if (existingTab) {
-      Logger.info('Background', `Found existing tab for ${platform.id}: ${existingTab.url}`);
-      
-      // 设置目标标签页
+      Logger.info('Background', `Found existing tab for ${platformName}: ${existingTab.url}`);
       targetTab = existingTab;
       
-      // 检查Content Script是否已注入
       try {
         await chrome.tabs.sendMessage(existingTab.id, { action: 'ping' });
         Logger.info('Background', `Content script is active in tab ${existingTab.id}`);
       } catch (error) {
-        Logger.warn('Background', `Content script not active in tab ${existingTab.id}, injecting...`);
-        await injectContentScripts(existingTab.id, platform.id);
+        Logger.warn('Background', `Content script not active in tab ${existingTab.id}, will retry...`);
       }
     } else {
-      Logger.debug('Background', `Creating new tab for ${platform.id}`);
-      // 创建新标签页
+      Logger.debug('Background', `Creating new tab for ${platformName}`);
       targetTab = await chrome.tabs.create({
         url: platformUrl,
         active: false
       });
     }
     
-    // 等待标签页加载完成
     await waitForTabLoad(targetTab.id);
+    await waitForContentScriptReady(targetTab.id, platformId);
     
-    // 等待Content Script完全准备好
-    await waitForContentScriptReady(targetTab.id, platform.id);
-    
-    // Content Script准备好后，额外等待确保DOM完全稳定
     Logger.debug('Background', `Content script ready, waiting additional 1s for DOM stabilization`);
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await delay(1000);
     
-    // 重试机制：尝试发送消息
-    const maxRetries = 5; // 增加重试次数
+    const maxRetries = 5;
     let lastError;
     
-    Logger.info('Background', `Starting message sending to ${platform.id} in tab ${targetTab.id}`);
+    Logger.info('Background', `Starting message sending to ${platformName} in tab ${targetTab.id}`);
     
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        Logger.info('Background', `Sending fillQuestion message to ${platform.id}, attempt ${attempt}/${maxRetries}`);
+        Logger.info('Background', `Sending fillQuestion message to ${platformName}, attempt ${attempt}/${maxRetries}`);
         Logger.debug('Background', `Message content: ${question.substring(0, 50)}...`);
         
         const response = await chrome.tabs.sendMessage(targetTab.id, {
           action: 'fillQuestion',
           question: question,
-          platformId: platform.id // 确保传递platformId
+          platformId: platformId
         });
         
-        Logger.debug('Background', `Response from ${platform.id}:`, response);
+        Logger.debug('Background', `Response from ${platformName}:`, response);
         
         if (response && response.success !== false) {
-          Logger.info('Background', `Successfully distributed to ${platform.id}`);
+          Logger.info('Background', `Successfully distributed to ${platformName}`);
           return { success: true };
         } else {
           throw new Error(response?.error || 'Failed to fill question');
         }
       } catch (error) {
         lastError = error;
-        Logger.warn('Background', `Attempt ${attempt}/${maxRetries} failed for ${platform.id}:`, error.message);
+        Logger.warn('Background', `Attempt ${attempt}/${maxRetries} failed for ${platformName}:`, error.message);
         
         if (attempt < maxRetries) {
-          // 渐进式等待时间：第一次1秒，第二次2秒，第三次3秒等
           const waitTime = 1000 * attempt;
           Logger.debug('Background', `Waiting ${waitTime}ms before retry...`);
-          await new Promise(resolve => setTimeout(resolve, waitTime));
-          
-          // 在重试前再次检查Content Script状态
-          try {
-            const pingResponse = await chrome.tabs.sendMessage(targetTab.id, { action: 'ping' });
-            Logger.debug('Background', `Pre-retry ping for ${platform.id}:`, pingResponse);
-          } catch (pingError) {
-            Logger.warn('Background', `Pre-retry ping failed for ${platform.id}:`, pingError.message);
-          }
+          await delay(waitTime);
         }
       }
     }
@@ -187,7 +395,7 @@ async function distributeToPlatform(platform, question) {
     throw lastError || new Error('All retry attempts failed');
     
   } catch (error) {
-    Logger.error('Background', `Error distributing to ${platform.id}:`, error);
+    Logger.error('Background', `Error distributing to ${platformId}:`, error);
     return { success: false, error: error.message };
   }
 }
@@ -197,7 +405,6 @@ async function findExistingTab(url) {
   try {
     const tabs = await chrome.tabs.query({});
     
-    // 提取域名进行匹配
     const targetDomain = new URL(url).hostname;
     Logger.info('Background', `Looking for existing tab with domain: ${targetDomain}`);
     
@@ -224,77 +431,23 @@ async function findExistingTab(url) {
   }
 }
 
-// 注入内容脚本
-async function injectContentScripts(tabId, platformId) {
-  // 根据平台ID确定要注入的脚本
-  let scriptPath;
-  
-  switch (platformId) {
-    case 'chatgpt':
-      scriptPath = 'content/platforms/chatgpt.js';
-      break;
-    case 'claude':
-      scriptPath = 'content/platforms/claude.js';
-      break;
-    case 'bard':
-      scriptPath = 'content/platforms/bard.js';
-      break;
-    case 'bing':
-      scriptPath = 'content/platforms/bing.js';
-      break;
-    case 'kimi':
-      scriptPath = 'content/platforms/kimi.js';
-      break;
-    case 'deepseek':
-      scriptPath = 'content/platforms/deepseek.js';
-      break;
-    default:
-      return; // 不支持的平台
-  }
-  
-  try {
-    // 检查脚本是否已注入
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => {
-        if (!window._platformScriptInjected) {
-          window._platformScriptInjected = {};
-        }
-        return window._platformScriptInjected;
-      }
-    });
-    
-    // 注入平台特定脚本
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: [scriptPath]
-    });
-    
-    console.log(`已向标签页 ${tabId} 注入脚本: ${scriptPath}`);
-  } catch (error) {
-    console.error(`注入脚本失败:`, error);
-    // 继续执行，因为脚本可能已经通过manifest注入
-  }
-}
-
 // 创建标签页并重试
 async function createTabWithRetry(url, maxRetries = 5) {
   let retries = 0;
   
   while (retries < maxRetries) {
     try {
-      console.log(`尝试创建标签页: ${url}`);
+      Logger.info('Background', `Attempting to create tab: ${url}`);
       return await chrome.tabs.create({ url, active: false });
     } catch (error) {
       retries++;
-      console.warn(`创建标签页失败，重试 ${retries}/${maxRetries}:`, error);
+      Logger.warn('Background', `Tab creation failed, retry ${retries}/${maxRetries}:`, error);
       
       if (retries >= maxRetries) {
         throw error;
       }
       
-      // 等待一段时间后重试
-      await new Promise(resolve => setTimeout(resolve, 500 * retries));
+      await delay(500 * retries);
     }
   }
 }
@@ -320,7 +473,6 @@ function waitForTabLoad(tabId, maxWait = 30000) {
         Logger.debug('Background', `Tab ${tabId} status: ${tab.status}, elapsed: ${elapsed}ms, check: ${checkCount}`);
         
         if (tab.status === 'complete') {
-          // 额外等待确保内容脚本加载
           Logger.debug('Background', `Tab ${tabId} status complete, waiting additional 2s for content script`);
           setTimeout(() => {
             Logger.info('Background', `Tab ${tabId} loaded successfully after ${elapsed + 2000}ms`);
@@ -341,7 +493,7 @@ function waitForTabLoad(tabId, maxWait = 30000) {
 
 // 等待Content Script完全准备好
 function waitForContentScriptReady(tabId, platformId, maxWait = 20000) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const startTime = Date.now();
     let attemptCount = 0;
     
@@ -350,11 +502,10 @@ function waitForContentScriptReady(tabId, platformId, maxWait = 20000) {
       Logger.debug('Background', `Checking content script readiness for ${platformId}, attempt ${attemptCount}`);
       
       try {
-        // 发送ping消息检查Content Script是否响应
         const response = await chrome.tabs.sendMessage(tabId, { action: 'ping' });
         Logger.debug('Background', `Ping response for ${platformId}:`, response);
         
-        if (response && response.status === 'ready') {
+        if (response && (response.status === 'ready' || response.status === 'alive')) {
           Logger.info('Background', `Content script ready for ${platformId} in tab ${tabId} after ${attemptCount} attempts`);
           resolve();
           return;
@@ -368,7 +519,7 @@ function waitForContentScriptReady(tabId, platformId, maxWait = 20000) {
         Logger.warn('Background', `Content script not ready for ${platformId} after ${maxWait}ms and ${attemptCount} attempts, proceeding anyway`);
         resolve(); // 不要reject，继续尝试发送消息
       } else {
-        setTimeout(checkContentScript, 1000); // 增加检查间隔
+        setTimeout(checkContentScript, 1000);
       }
     }
     
@@ -380,32 +531,58 @@ function waitForContentScriptReady(tabId, platformId, maxWait = 20000) {
 chrome.runtime.onInstalled.addListener((details) => {
   Logger.info('Background', 'Extension installed/updated:', details.reason);
   
-  // 设置默认配置
   chrome.storage.sync.get(['autoShowUI'], (result) => {
     if (result.autoShowUI === undefined) {
       chrome.storage.sync.set({ autoShowUI: true });
       Logger.info('Background', 'Set default autoShowUI to true');
     }
   });
+  
+  chrome.storage.local.get(['promptTemplates', 'customRules', 'blacklist', 'whitelist', 'shortcutSettings'], (result) => {
+    const defaults = {
+      promptTemplates: [],
+      customRules: [],
+      blacklist: [],
+      whitelist: [],
+      shortcutSettings: {
+        quickFill: 'Alt+Q',
+        distribute: 'Alt+Shift+Q',
+        showPanel: 'Alt+W'
+      }
+    };
+    
+    const toSet = {};
+    for (const [key, value] of Object.entries(defaults)) {
+      if (result[key] === undefined) {
+        toSet[key] = value;
+      }
+    }
+    
+    if (Object.keys(toSet).length > 0) {
+      chrome.storage.local.set(toSet, () => {
+        Logger.info('Background', 'Set default storage values:', toSet);
+      });
+    }
+  });
 });
 
-// 标签页更新监听器（用于检测平台页面加载）
+// 标签页更新监听器
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && tab.url) {
-    // 检查是否是支持的AI平台
-    const supportedDomains = Object.values(PLATFORM_URLS).map(url => {
-      try {
-        return new URL(url).hostname;
-      } catch (e) {
-        return null;
-      }
-    }).filter(Boolean);
+    const supportedDomains = [
+      'chat.openai.com', 'chatgpt.com', 'claude.ai',
+      'www.kimi.com', 'kimi.moonshot.cn', 'chat.deepseek.com',
+      'www.tongyi.com', 'tongyi.aliyun.com', 'chatglm.cn',
+      'www.doubao.com', 'doubao.com', 'yuanbao.tencent.com',
+      'chat.baidu.com', 'yiyan.baidu.com', 'metaso.cn',
+      'www.bing.com', 'copilot.microsoft.com',
+      'bard.google.com', 'gemini.google.com'
+    ];
     
     try {
       const tabDomain = new URL(tab.url).hostname;
-      if (supportedDomains.includes(tabDomain)) {
+      if (supportedDomains.some(domain => tabDomain.includes(domain))) {
         Logger.debug('Background', `Detected supported platform: ${tabDomain}`);
-        // 这里可以添加额外的逻辑，比如通知content script
       }
     } catch (e) {
       // 忽略无效URL
@@ -413,4 +590,4 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   }
 });
 
-Logger.info('Background', 'Background script initialized');
+Logger.info('Background', 'Background script initialized with enhanced features');
