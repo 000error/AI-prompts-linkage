@@ -132,8 +132,9 @@ class DistributionScheduler {
         Logger.warn('SCHEDULER', `Task failed for ${platformId}, attempt ${attempt}:`, error.message);
         
         if (attempt < maxRetries && ErrorHandler.shouldRetry(error)) {
-          const delay = 1000 * attempt; // 渐进式延迟
-          await delay(delay);
+          const delayMs = 1000 * attempt; // 渐进式延迟 - 修改变量名避免与函数名冲突
+          Logger.debug('SCHEDULER', `Waiting ${delayMs}ms before retry...`);
+          await new Promise(resolve => setTimeout(resolve, delayMs));
         } else {
           break;
         }

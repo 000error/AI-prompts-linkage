@@ -10,6 +10,89 @@ let shortcutSettings = {};
 let customRules = [];
 let autoShowUI = true;
 
+// ============================================
+// 尽早设置消息监听器 - 确保 background 能 ping 通
+// 这是修复 "Receiving end does not exist" 错误的关键
+// ============================================
+(function setupEarlyMessageListeners() {
+  console.log('[AI-Prompt-Distributor][EARLY] Setting up message listeners...');
+  
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    try {
+      console.log('[AI-Prompt-Distributor][EARLY] Received message action:', message.action);
+      
+      switch (message.action) {
+        case 'ping':
+          console.log('[AI-Prompt-Distributor][EARLY] Responding to ping');
+          sendResponse({ 
+            status: 'alive', 
+            message: 'Content script is running',
+            isInitialized: isInitialized,
+            hasPlatformAdapter: !!platformAdapter,
+            hasUIManager: !!uiManager
+          });
+          return false;
+          
+        case 'fillQuestion':
+          console.log('[AI-Prompt-Distributor][EARLY] fillQuestion request');
+          if (platformAdapter) {
+            console.log('[AI-Prompt-Distributor][EARLY] platformAdapter exists, calling fillQuestion...');
+            platformAdapter.fillQuestion(message.question)
+              .then(result => {
+                console.log('[AI-Prompt-Distributor][EARLY] fillQuestion result:', result);
+                try {
+                  sendResponse(result);
+                } catch (e) {
+                  console.error('[AI-Prompt-Distributor][EARLY] Error sending response:', e);
+                }
+              })
+              .catch(error => {
+                console.error('[AI-Prompt-Distributor][EARLY] fillQuestion failed:', error);
+                try {
+                  sendResponse({ success: false, error: error.message || 'Unknown error' });
+                } catch (e) {}
+              });
+            return true; // 保持消息通道开放
+          } else {
+            console.warn('[AI-Prompt-Distributor][EARLY] platformAdapter not ready yet');
+            try {
+              sendResponse({ 
+                success: false, 
+                error: 'Content script initializing, please try again in a moment' 
+              });
+            } catch (e) {}
+            return false;
+          }
+          
+        case 'refreshAutoShowUI':
+          console.log('[AI-Prompt-Distributor][EARLY] refreshAutoShowUI request');
+          if (typeof handleRefreshAutoShowUI === 'function') {
+            handleRefreshAutoShowUI();
+          }
+          try {
+            sendResponse({ status: 'UI refreshed' });
+          } catch (e) {}
+          return false;
+          
+        default:
+          console.log('[AI-Prompt-Distributor][EARLY] Unknown message action:', message.action);
+          try {
+            sendResponse({ status: 'unknown action' });
+          } catch (e) {}
+          return false;
+      }
+    } catch (error) {
+      console.error('[AI-Prompt-Distributor][EARLY] Error in message handler:', error);
+      try {
+        sendResponse({ success: false, error: error.message || 'Message handler error' });
+      } catch (e) {}
+      return false;
+    }
+  });
+  
+  console.log('[AI-Prompt-Distributor][EARLY] Message listeners set up successfully');
+})();
+
 // 平台配置
 const PLATFORM_CONFIGS = {
   chatgpt: {
@@ -315,41 +398,107 @@ const DOMUtils = {
   }
 };
 
-// 日志工具
-const Logger = {
-  LEVELS: { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 },
-  currentLevel: 1,
-  PREFIX: '[AI-Prompt-Distributor]',
+// 日志工具 - 修复版本：避免 this 绑定问题和参数处理
+const Logger = (function() {
+  const LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 };
+  let currentLevel = 1;
+  const PREFIX = '[AI-Prompt-Distributor]';
 
-  formatMessage(level, context, message) {
-    const timestamp = new Date().toISOString().substr(11, 12);
-    return `${this.PREFIX}[${timestamp}][${level}][${context}] ${message}`;
-  },
-
-  debug(context, message, ...args) {
-    if (this.currentLevel <= this.LEVELS.DEBUG) {
-      console.debug(this.formatMessage('DEBUG', context, message), ...args);
-    }
-  },
-
-  info(context, message, ...args) {
-    if (this.currentLevel <= this.LEVELS.INFO) {
-      console.info(this.formatMessage('INFO', context, message), ...args);
-    }
-  },
-
-  warn(context, message, ...args) {
-    if (this.currentLevel <= this.LEVELS.WARN) {
-      console.warn(this.formatMessage('WARN', context, message), ...args);
-    }
-  },
-
-  error(context, message, ...args) {
-    if (this.currentLevel <= this.LEVELS.ERROR) {
-      console.error(this.formatMessage('ERROR', context, message), ...args);
+  function formatMessage(level, context, message) {
+    try {
+      const timestamp = new Date().toISOString().substr(11, 12);
+      const safeMessage = message !== undefined ? String(message) : '(undefined message)';
+      return `${PREFIX}[${timestamp}][${level}][${context}] ${safeMessage}`;
+    } catch (e) {
+      return `${PREFIX}[FORMAT_ERROR] level=${level} context=${context}`;
     }
   }
-};
+
+  function safeArgs(args) {
+    try {
+      if (!args || args.length === 0) return [];
+      return args.map(arg => {
+        if (arg === undefined) return '(undefined)';
+        if (arg === null) return '(null)';
+        try {
+          if (arg instanceof Error) {
+          }
+          return arg;
+        } catch (e) {
+          return '(unserializable object)';
+        }
+      });
+    } catch (e) {
+      return ['(args processing error)'];
+    }
+  }
+
+  return {
+    debug: function(context, message, ...args) {
+      if (currentLevel <= LEVELS.DEBUG) {
+        try {
+          const formatted = formatMessage('DEBUG', context, message);
+          const safe = safeArgs(args);
+          if (safe.length > 0) {
+            console.debug(formatted, ...safe);
+          } else {
+            console.debug(formatted);
+          }
+        } catch (e) {
+          console.debug(`${PREFIX}[LOG_ERROR] Debug logging failed:`, e);
+        }
+      }
+    },
+
+    info: function(context, message, ...args) {
+      if (currentLevel <= LEVELS.INFO) {
+        try {
+          const formatted = formatMessage('INFO', context, message);
+          const safe = safeArgs(args);
+          if (safe.length > 0) {
+            console.info(formatted, ...safe);
+          } else {
+            console.info(formatted);
+          }
+        } catch (e) {
+          console.info(`${PREFIX}[LOG_ERROR] Info logging failed:`, e);
+        }
+      }
+    },
+
+    warn: function(context, message, ...args) {
+      if (currentLevel <= LEVELS.WARN) {
+        try {
+          const formatted = formatMessage('WARN', context, message);
+          const safe = safeArgs(args);
+          if (safe.length > 0) {
+            console.warn(formatted, ...safe);
+          } else {
+            console.warn(formatted);
+          }
+        } catch (e) {
+          console.warn(`${PREFIX}[LOG_ERROR] Warn logging failed:`, e);
+        }
+      }
+    },
+
+    error: function(context, message, ...args) {
+      if (currentLevel <= LEVELS.ERROR) {
+        try {
+          const formatted = formatMessage('ERROR', context, message);
+          const safe = safeArgs(args);
+          if (safe.length > 0) {
+            console.error(formatted, ...safe);
+          } else {
+            console.error(formatted);
+          }
+        } catch (e) {
+          console.error(`${PREFIX}[LOG_ERROR] Error logging failed:`, e);
+        }
+      }
+    }
+  };
+})();
 
 // 平台适配器基类
 class PlatformAdapter {
